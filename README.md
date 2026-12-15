@@ -8,6 +8,7 @@
 ![CSS](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/Vanilla%20JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=111111)
 ![Node.js](https://img.shields.io/badge/Node.js-static%20server-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![CI](https://github.com/yehia-official/hi/actions/workflows/ci.yml/badge.svg)
 
 </div>
 
@@ -50,13 +51,13 @@ Do not use this prototype to collect real personal, financial, health, or other 
 
 ### Start the static server
 
-```bash
+~~~bash
 git clone https://github.com/yehia-official/hi.git
 cd hi
 node server.js
-```
+~~~
 
-Open http://localhost:3000 in your browser.
+Open http://127.0.0.1:3000 in your browser.
 
 ### Sample client portals
 
@@ -64,22 +65,42 @@ The server prints the following direct links when it starts. They use the same I
 
 | Sample client | Local URL |
 |---|---|
-| Apex Global Financial | http://localhost:3000/?client=cli_101 |
-| Nexa Health Systems | http://localhost:3000/?client=cli_102 |
-| Vertex Capital Partners | http://localhost:3000/?client=cli_103 |
-| Lumina Global Tech | http://localhost:3000/?client=cli_104 |
+| Apex Global Financial | http://127.0.0.1:3000/?client=cli_101 |
+| Nexa Health Systems | http://127.0.0.1:3000/?client=cli_102 |
+| Vertex Capital Partners | http://127.0.0.1:3000/?client=cli_103 |
+| Lumina Global Tech | http://127.0.0.1:3000/?client=cli_104 |
+
+## Security and tests
+
+The local file server now:
+
+- Binds to 127.0.0.1 by default. Set HOST explicitly only when you intentionally need another interface.
+- Accepts only GET and HEAD requests.
+- Rejects traversal paths, malformed URL encoding, hidden files, and project/server files.
+- Resolves symlinks before serving files so a link cannot escape the static root.
+- Adds basic response headers to reduce MIME-sniffing and framing risks.
+
+Run the security and server regression tests with:
+
+~~~bash
+node --test
+~~~
+
+GitHub Actions runs the same test suite on Node.js 22 and 24. These controls harden the local static-file server; they do not add authentication, persistent storage, tenant isolation, or production authorization.
 
 ## Project files
 
-```text
+~~~text
 hi/
-├── index.html   # Admin dashboard and application shell
-├── form.html    # Client-facing intake form
-├── app.js       # Demo state, navigation, form flows, and UI interactions
-├── styles.css   # Shared dashboard styles
-├── server.js    # Small Node.js static file server
-└── vercel.json  # Static hosting rewrites
-```
+├── .github/workflows/ci.yml  # Node.js test workflow
+├── test/server.test.js       # Static server and security regression tests
+├── index.html                # Admin dashboard and application shell
+├── form.html                 # Client-facing intake form
+├── app.js                    # Demo state, navigation, form flows, and UI interactions
+├── styles.css                # Shared dashboard styles
+├── server.js                 # Local Node.js static file server
+└── vercel.json               # Static hosting rewrites
+~~~
 
 ## Author
 

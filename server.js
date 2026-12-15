@@ -1,59 +1,182 @@
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC_DIR = __dirname;
 
 const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.gif': 'image/gif',
+  '.html': 'text/html; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
-  '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon'
+  '.webp': 'image/webp',
 };
 
-const server = http.createServer((req, res) => {
-  let reqUrl = req.url.split('?')[0];
-  if (reqUrl === '/') reqUrl = '/index.html';
+const BLOCKED_FILES = new Set([
+  'license',
+  'license.md',
+  'readme.md',
+  'server.js',
+  'vercel.json',
+]);
 
-  let filePath = path.join(PUBLIC_DIR, reqUrl);
-  let ext = path.extname(filePath).toLowerCase();
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
 
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
-      if (err.code === 'ENOENT') {
-        fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (indexErr, indexContent) => {
-          if (indexErr) {
-            res.writeHead(500, { 'Content-Type': 'text/plain' });
-            res.end('Server Error');
-          } else {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(indexContent, 'utf-8');
-          }
-        });
-      } else {
-        res.writeHead(500, { 'Content-Type': 'text/plain' });
-        res.end(`Server Error: ${err.code}`);
+function httpError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function resolvePublicFile(requestTarget, rootDir = PUBLIC_DIR) {
+  const rawPath = String(requestTarget || '/').split('?')[0];
+
+  if (!rawPath.startsWith('/')) {
+    throw httpError(400, 'Invalid request path');
+  }
+
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(rawPath);
+  } catch {
+    throw httpError(400, 'Malformed URL encoding');
+  }
+
+  if (decodedPath.includes('\0')) {
+    throw httpError(400, 'Invalid request path');
+  }
+
+  // Treat both slash styles as separators so traversal checks work on Windows and Linux.
+  const segments = decodedPath.replace(/\\/g, '/').split('/').filter(Boolean);
+
+  if (segments.some((segment) => segment === '.' || segment === '..' || segment.startsWith('.'))) {
+    throw httpError(403, 'Forbidden');
+  }
+
+  const relativePath = segments.length > 0 ? path.join(...segments) : 'index.html';
+  const absoluteRoot = path.resolve(rootDir);
+  const filePath = path.resolve(absoluteRoot, relativePath);
+  const relativePathFromRoot = path.relative(absoluteRoot, filePath);
+
+  if (
+    relativePathFromRoot === '..' ||
+    relativePathFromRoot.startsWith('..' + path.sep) ||
+    path.isAbsolute(relativePathFromRoot)
+  ) {
+    throw httpError(403, 'Forbidden');
+  }
+
+  if (BLOCKED_FILES.has(path.basename(filePath).toLowerCase())) {
+    throw httpError(404, 'Not Found');
+  }
+
+  return filePath;
+}
+
+function isPathInside(rootPath, targetPath) {
+  const relativePath = path.relative(rootPath, targetPath);
+
+  return (
+    relativePath === '' ||
+    (relativePath !== '..' &&
+      !relativePath.startsWith('..' + path.sep) &&
+      !path.isAbsolute(relativePath))
+  );
+}
+
+function sendText(res, statusCode, message, method) {
+  res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Length': Buffer.byteLength(message),
+  });
+  res.end(method === 'HEAD' ? undefined : message);
+}
+
+function createServer(options = {}) {
+  const rootDir = path.resolve(options.rootDir || PUBLIC_DIR);
+
+  return http.createServer(async (req, res) => {
+    const method = req.method || 'GET';
+
+    if (method !== 'GET' && method !== 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD');
+      sendText(res, 405, 'Method Not Allowed\n', method);
+      return;
+    }
+
+    let filePath;
+    try {
+      filePath = resolvePublicFile(req.url, rootDir);
+    } catch (error) {
+      const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 400;
+      sendText(res, statusCode, statusCode === 403 ? 'Forbidden\n' : 'Bad Request\n', method);
+      return;
+    }
+
+    try {
+      const realRoot = await fs.realpath(rootDir);
+      const realFilePath = await fs.realpath(filePath);
+
+      // Resolve symlinks before serving so a link inside the site cannot escape its root.
+      if (!isPathInside(realRoot, realFilePath)) {
+        sendText(res, 403, 'Forbidden\n', method);
+        return;
       }
-    } else {
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-      res.end(content, 'utf-8');
+
+      const fileStats = await fs.stat(realFilePath);
+      if (!fileStats.isFile()) {
+        sendText(res, 404, 'Not Found\n', method);
+        return;
+      }
+
+      const content = await fs.readFile(realFilePath);
+      const extension = path.extname(realFilePath).toLowerCase();
+
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': MIME_TYPES[extension] || 'application/octet-stream',
+        'Content-Length': content.length,
+      });
+      res.end(method === 'HEAD' ? undefined : content);
+    } catch (error) {
+      const statusCode = error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'EISDIR'
+        ? 404
+        : 500;
+      sendText(
+        res,
+        statusCode,
+        statusCode === 404 ? 'Not Found\n' : 'Internal Server Error\n',
+        method,
+      );
     }
   });
-});
+}
 
-server.listen(PORT, () => {
-  console.log(`\n==================================================`);
-  console.log(`🚀 FormPulse Enterprise Server running at: http://localhost:${PORT}/`);
-  console.log(`==================================================`);
-  console.log(`\nDirect Client Intake Portal Links:`);
-  console.log(`1. Apex Global Financial:    http://localhost:${PORT}/?client=cli_101`);
-  console.log(`2. Nexa Health Systems:      http://localhost:${PORT}/?client=cli_102`);
-  console.log(`3. Vertex Capital Partners:  http://localhost:${PORT}/?client=cli_103`);
-  console.log(`4. Lumina Global Tech:       http://localhost:${PORT}/?client=cli_104`);
-  console.log(`==================================================\n`);
-});
+if (require.main === module) {
+  const server = createServer();
+
+  server.listen(PORT, HOST, () => {
+    console.log('FormPulse local server: http://' + HOST + ':' + PORT + '/');
+    console.log('Demo portal: http://' + HOST + ':' + PORT + '/?client=cli_101');
+  });
+
+  server.on('error', (error) => {
+    console.error('Unable to start FormPulse server:', error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { createServer, resolvePublicFile };
