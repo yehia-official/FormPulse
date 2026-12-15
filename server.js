@@ -51,9 +51,9 @@ server.listen(PORT, () => {
   console.log(`🚀 FormPulse Enterprise Server running at: http://localhost:${PORT}/`);
   console.log(`==================================================`);
   console.log(`\nDirect Client Intake Portal Links:`);
-  console.log(`1. Apex Global Financial:    http://localhost:${PORT}/?client=CL-2026-1042`);
-  console.log(`2. Nexa Health Systems:      http://localhost:${PORT}/?client=CL-2026-1043`);
-  console.log(`3. Vertex Capital Partners:  http://localhost:${PORT}/?client=CL-2026-1044`);
-  console.log(`4. Lumina Global Tech:       http://localhost:${PORT}/?client=CL-2026-1045`);
+  console.log(`1. Apex Global Financial:    http://localhost:${PORT}/?client=cli_101`);
+  console.log(`2. Nexa Health Systems:      http://localhost:${PORT}/?client=cli_102`);
+  console.log(`3. Vertex Capital Partners:  http://localhost:${PORT}/?client=cli_103`);
+  console.log(`4. Lumina Global Tech:       http://localhost:${PORT}/?client=cli_104`);
   console.log(`==================================================\n`);
 });
