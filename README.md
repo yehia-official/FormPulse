@@ -53,7 +53,7 @@ Do not use this prototype to collect real personal, financial, health, or other 
 
 ~~~bash
 git clone https://github.com/yehia-official/FormPulse.git
-cd hi
+cd FormPulse
 node server.js
 ~~~
 
