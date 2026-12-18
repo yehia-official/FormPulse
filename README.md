@@ -8,7 +8,7 @@
 ![CSS](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/Vanilla%20JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=111111)
 ![Node.js](https://img.shields.io/badge/Node.js-static%20server-339933?style=flat-square&logo=nodedotjs&logoColor=white)
-![CI](https://github.com/yehia-official/hi/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/yehia-official/FormPulse/actions/workflows/ci.yml/badge.svg)
 
 </div>
 
