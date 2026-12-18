@@ -52,8 +52,8 @@ Do not use this prototype to collect real personal, financial, health, or other 
 ### Start the static server
 
 ~~~bash
-git clone https://github.com/yehia-official/hi.git
-cd hi
+git clone https://github.com/yehia-official/FormPulse.git
+cd FormPulse
 node server.js
 ~~~
 
